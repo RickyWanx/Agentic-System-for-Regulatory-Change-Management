@@ -1,14 +1,7 @@
 # Project Blueprint: Multi-Agent RAG for Regulatory Policy Change Management
 
-Use this as a working capstone draft. The initial pilot concerns HKMA prudential supervisory materials. The architecture combines document processing and embeddings, controlled version comparison, retrieval-grounded generation, and human review. Formal LLMOps and production deployment remain out of scope.
-
 > **Overarching principle: Retrieve broadly; read precisely; draft conservatively; verify explicitly.**
 
-## System workflow visual
-
-The living [HKMA regulatory change workflow diagram](docs/hkma-regulatory-change-workflow.svg) presents the complete intended end-to-end flow, human decision gates, rework loops, release, and audit record. Update the SVG whenever the workflow changes.
-
-The companion [HKMA RAG system workflow diagram](docs/hkma-rag-system-workflow.svg) presents the technical lifecycle behind that process: document ingestion, structure-aware chunking, embeddings and index creation, retrieval, grounded generation, human approval, and the evaluation loop.
 
 ## 1. Project summary
 
@@ -22,11 +15,11 @@ Organizations must keep up with regulatory publications and understand what has 
 
 ### Aim
 
-Design and prototype a human-in-the-loop retrieval-augmented workflow that compares regulatory versions, finds relevant evidence, and presents reviewable potential policy impacts.
+Design and prototype a human-in-the-loop retrieval-augmented workflow that compares regulatory versions, finds relevant evidence, and presents reviewable potential policy impacts (including benchmarking, assessing, rewriting, educating).
 
 ### Proposed objectives
 
-1. Ingest a controlled set of regulatory PDFs, preserve document and page provenance, and index searchable text.
+1. Ingest a controlled set of regulatory PDFs.
 2. Retrieve relevant passages for a user question and generate an answer grounded in those passages.
 3. Show citations that let a user verify each answer against the source document.
 4. Compare selected regulatory document versions reproducibly and preserve the resulting change evidence.
@@ -34,11 +27,6 @@ Design and prototype a human-in-the-loop retrieval-augmented workflow that compa
 6. Extend the controlled workflow into specialized change, obligation, impact-mapping, drafting, and evidence-checking stages.
 7. Document the system's boundaries, assumptions, and limitations.
 
-### Research question (draft)
-
-> How can a human-in-the-loop, citation-grounded RAG workflow help users identify and review potential policy impacts of changes to HKMA prudential regulatory materials?
-
-Refine this question once the target jurisdiction, document collection, and intended user group are agreed.
 
 ## 2. Scope
 
@@ -164,25 +152,3 @@ The current chunker remains character-based. Provision-aware hierarchical chunks
 - Do not allow a system to draft an amendment until a human has approved the internal-document scope.
 - Do not place confidential or restricted documents in an external API unless their use is authorized.
 - Keep a human reviewer in the loop for compliance or policy-impact decisions.
-
-## 8. Decisions to fill in
-
-- Target jurisdiction(s) and regulator(s): Hong Kong / Hong Kong Monetary Authority (HKMA)
-- Intended user / organization:
-- Initial document corpus and permission to use it:
-- How will the previous and current versions of a regulation be identified?
-- What does “policy impact” mean for the intended user?
-- What outputs should an impact report contain?
-- Which development environment and deployment target are required?
-- What evaluation method will be considered in a future phase?
-
-## 9. Running the current baseline
-
-See [README.md](README.md) for Windows/VS Code setup. In short, install the package, configure `OPENAI_API_KEY` in `.env`, place PDFs in `data/pdfs/`, then run:
-
-```powershell
-python -m regulatory_rag.cli ingest
-python -m regulatory_rag.cli ask "What are the main reporting obligations?"
-```
-
-The commands exercise the existing single-agent RAG baseline; they do not run a multi-agent change analysis or LLMOps evaluation.
