@@ -30,28 +30,21 @@ Design and prototype a human-in-the-loop retrieval-augmented workflow that compa
 
 ## 2. Scope
 
-### Current implementation
+### Current state
 
-- Load local PDF files.
-- Split extracted text into overlapping chunks while retaining source and page metadata.
-- Create embeddings and store chunks in a persistent vector database.
-- Retrieve relevant chunks for a question.
-- Generate an answer using retrieved context, and display the source file and page citations.
-- Provide a simple command-line query interface.
-- Record regulatory source/version metadata at ingestion.
-- Compare two selected PDF versions using a deterministic page-level text diff.
-- Persist a human review decision that confirms or supplements the candidate document scope.
+The repository currently contains documentation and placeholder directories, not an implemented RAG pipeline. The components below are planned work.
 
-### Next: controlled hybrid retrieval and analysis workflow
+### First: simple end-to-end RAG
 
-- Parse provision structure and retain heading, provision, and parent-section relationships.
-- Use metadata-filtered lexical and semantic retrieval, then rerank and expand to complete governing context.
-- Identify candidate internal documents, but require the user to confirm, exclude, or supplement them before drafting.
-- Pass source excerpts and citations between stages; make the final synthesis distinguish evidence from inference and uncertainty.
+Build a small working path through ingestion, chunking, embeddings, retrieval, and LLM summarisation. Preserve source and page information and check that citations support the generated answer. Use a small, permitted PDF corpus and a simple command-line interface.
+
+### Next: controlled drafting
+
+Improve retrieval and governing-context selection as needed for reliable drafting. Identify candidate internal documents, but require a reviewer to confirm, exclude, or supplement the scope before drafting. Generate evidence-linked options for human review, not automatic policy amendments.
 
 ### Later: specialized multi-stage workflow
 
-Use specialized stages only where their different tools, retrieval scopes, evidence standards, and outputs provide a control benefit:
+Add specialized stages only where their different tools, retrieval scopes, evidence standards, and outputs provide a control benefit:
 
 1. source/version validation;
 2. deterministic change extraction;
@@ -64,56 +57,35 @@ Use specialized stages only where their different tools, retrieval scopes, evide
 
 These stages should start as a sequential workflow with evidence-carrying hand-offs. They are not a justification for unbounded autonomous agents.
 
-### Defer: LLMOps and formal evaluation
+### Evaluation and interface
 
-Do not build an experiment-tracking, monitoring, automated LLM-judge, or production evaluation pipeline in the first phase. Keep ordinary development checks (for example, verifying that ingestion works and that citations point to the retrieved pages); these are not a substitute for, or implementation of, the deferred LLMOps layer.
+Start with small development checks, including retrieval and citation checks, in the first phase. Defer systematic evaluation and LLMOps until after the initial agent workflows. A chat interface and deployment follow once the backend workflow works.
 
 ## 3. Core architecture
 
 ```text
-PDF files
-   │
-   ▼
-Load pages → attach source/version provenance → structure-aware chunking → create embeddings
-                                              │
-                                              ▼
-                                      Persistent ChromaDB
+First phase:
+Index: PDFs → load pages → chunk with source/page metadata → embed and index
+Query: question + index → retrieve relevant chunks → LLM summary with citations
 
-Selected old/new sources → deterministic comparison → change report
-                                              │
-                                              ▼
-Candidate internal documents → human review and scope decision
-                                              │
-                                              ▼
-User question or approved task → metadata filter + lexical/vector search
-                                      │
-                                      ▼
-                         Rerank + expand to parent/related provisions
-                                      │
-                                      ▼
-                         Evidence-grounded answer or reviewable draft option
-                                      │
-                                      ▼
-                         Human approval before a controlled amendment
+Later controlled drafting:
+Version comparison and candidate documents → human scope approval
+    → retrieve governing context → evidence-linked draft → human review
 ```
 
-The first version keeps the vector store local and uses OpenAI for embeddings and answer generation. The current repository contains the PDF ingestion, metadata-aware Chroma indexing, cited query path, deterministic PDF comparison, and CLI review-scope gate. It does not yet parse legal provisions structurally, provide hybrid retrieval, identify policy candidates automatically, generate drafts/redlines, or provide a web interface.
+The initial design proposes a local vector store and OpenAI for embeddings and answer generation; these are planned choices, not implemented components. Structured chunking, hybrid retrieval, and context expansion are later improvements to support more precise analysis and drafting.
 
 ## 4. Component outline
 
 | Component | Responsibility | Initial implementation |
 |---|---|---|
-| Document source | Hold the PDFs selected for the prototype | `data/pdfs/` |
-| Ingestion | Load PDF pages, split text, preserve source/page metadata | `src/regulatory_rag/ingestion.py` |
-| Embeddings and vector store | Embed chunks and persist/retrieve them | `src/regulatory_rag/vector_store.py` |
-| Retrieval and answer generation | Retrieve passages, prompt the LLM, format source citations | `src/regulatory_rag/query.py` |
-| Configuration | Read model, paths, and chunk/retrieval settings | `src/regulatory_rag/config.py`, `.env` |
-| User interface | Trigger ingestion and ask questions | `src/regulatory_rag/cli.py` |
-| Version comparison | Compare selected regulatory PDF versions reproducibly | `src/regulatory_rag/change_workflow.py` |
-| Review scope | Record the reviewer-approved internal-document scope | `src/regulatory_rag/change_workflow.py`, `src/regulatory_rag/cli.py` |
-| Source metadata | Validate document identity, authority, and version fields | `src/regulatory_rag/metadata.py` |
-| Specialized workflow | Coordinate later change-analysis roles | To be designed after hybrid retrieval |
-| LLMOps / formal evaluation | Track experiments and assess quality systematically | Explicitly deferred |
+| Document source | Hold the PDFs selected for the prototype | `data/` |
+| Ingestion | Load PDF pages and preserve source/page metadata | `src/ingestion/` |
+| Retrieval | Chunk, embed, index, and retrieve source evidence | `src/retrieval/` |
+| Focused AI tasks | Summarise evidence; later perform specialized analysis and drafting | `src/agents/` |
+| Workflow | Connect components and enforce human-review gates | `src/workflows/` |
+| Evaluation | Check retrieval and generated outputs | `src/evaluations/` |
+| User interface | Start with a simple CLI; later provide a chat interface | To be designed |
 
 ## 5. Initial functional requirements
 
@@ -124,22 +96,19 @@ The first version keeps the vector store local and uses OpenAI for embeddings an
 - **Grounded response:** Instruct the model to answer from retrieved excerpts and say when evidence is insufficient.
 - **Citations:** Display source filenames and human-readable page numbers alongside numbered citations.
 - **Configuration:** Keep API credentials outside source control and allow paths and model settings to be configured.
-- **Source metadata:** Validate source path, document identifier, title, jurisdiction, regulator, type, and version before adding available metadata to chunk records.
-- **Version comparison:** Persist a deterministic report for two explicitly selected source PDFs.
-- **Human review:** Persist the documents selected by a reviewer before a later drafting task may use them.
+- **Later source metadata:** Validate document identity, authority, and version information for version-sensitive analysis.
+- **Later version comparison:** Persist a deterministic report for two explicitly selected source PDFs.
+- **Later human review:** Record the documents selected by a reviewer before a drafting task may use them.
 
-The current chunker remains character-based. Provision-aware hierarchical chunks and parent-section expansion are required before drafting or high-precision policy impact claims.
+Provision-aware hierarchical chunks and parent-section expansion are planned before drafting or high-precision policy impact claims.
 
 ## 6. Suggested implementation roadmap
 
-1. **Pilot corpus:** Select a small, permitted set of versioned HKMA prudential materials; complete the source metadata registry.
-2. **Baseline validation:** Verify ingestion, citations, source metadata, PDF comparison, and reviewer scope records on the selected corpus.
-3. **Structured ingestion:** Extract headings/provisions and create hierarchical chunks with parent/adjacent context.
-4. **Hybrid retrieval:** Add metadata filtering, lexical retrieval, semantic retrieval, reranking, and context expansion.
-5. **Policy-impact mapping:** Produce candidate internal documents/sections with evidence, then use the existing reviewer scope gate.
-6. **Drafting workflow:** Generate evidence-linked amendment options only for approved documents and introduce an evidence-checking stage.
-7. **Evaluation:** Hold out a later HKMA version; compare detected changes and proposed intent with that version without placing it in the retrieval corpus.
-8. **Later work:** Define LLMOps and deployment separately.
+1. **Simple RAG:** Select a small, permitted corpus and build the end-to-end PDF-to-cited-summary flow. Check ingestion, retrieval, and citations with a few examples.
+2. **Controlled drafting:** Add source/version handling, deterministic comparison, structured governing context, and a reviewer scope gate. Generate evidence-linked draft options only for approved documents and require human review.
+3. **Specialized agents:** Add focused comparison, assessment, drafting, and evidence-checking stages as their roles become useful. Implement their runtime behavior separately from development-assistant skills.
+4. **Systematic evaluation:** Expand test cases and assess retrieval and outputs; consider holding out a later HKMA version for comparison. Add LLMOps only when needed.
+5. **Interface and deployment:** Build a chat-style interface and plan deployment after the backend workflow works.
 
 ## 7. Risks and design principles
 
