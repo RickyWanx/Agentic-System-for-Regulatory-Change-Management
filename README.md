@@ -1,4 +1,4 @@
-# Multi-Agent RAG System for Regulatory Policy Change Management
+# Agentic System for Regulatory Policy Change Management
 
 A planned human-in-the-loop prototype to help review regulatory changes, find supporting evidence, and prepare policy drafts. It will assist reviewers, not make regulatory or policy decisions for them.
 
