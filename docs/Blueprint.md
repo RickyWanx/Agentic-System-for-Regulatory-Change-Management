@@ -32,7 +32,9 @@ Design and prototype a human-in-the-loop retrieval-augmented workflow that compa
 
 ### Current state
 
-The repository currently contains documentation and placeholder directories, not an implemented RAG pipeline. The components below are planned work.
+An initial CLI prototype supports PDF indexing, local retrieval, and optional
+OpenAI-backed cited answers. Evaluation against a real regulatory corpus and
+the later components below remain planned work.
 
 ### First: simple end-to-end RAG
 
@@ -73,7 +75,10 @@ Version comparison and candidate documents → human scope approval
     → retrieve governing context → evidence-linked draft → human review
 ```
 
-The initial design proposes a local vector store and OpenAI for embeddings and answer generation; these are planned choices, not implemented components. Structured chunking, hybrid retrieval, and context expansion are later improvements to support more precise analysis and drafting.
+The prototype uses local Chroma storage and its local embedding model, with
+OpenAI for optional answer generation. Structured chunking, hybrid retrieval,
+and context expansion are later improvements to support more precise analysis
+and drafting.
 
 ## 4. Component outline
 
@@ -83,7 +88,7 @@ The initial design proposes a local vector store and OpenAI for embeddings and a
 | Ingestion | Load PDF pages and preserve source/page metadata | `src/ingestion/` |
 | Retrieval | Chunk, embed, index, and retrieve source evidence | `src/retrieval/` |
 | Focused AI tasks | Summarise evidence; later perform specialized analysis and drafting | `src/agents/` |
-| Workflow | Connect components and enforce human-review gates | `src/workflows/` |
+| Workflow | Connect components and enforce future human-review gates | `src/workflows/` |
 | Evaluation | Check retrieval and generated outputs | `src/evaluations/` |
 | User interface | Start with a simple CLI; later provide a chat interface | To be designed |
 
