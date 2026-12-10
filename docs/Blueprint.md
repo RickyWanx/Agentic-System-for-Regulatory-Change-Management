@@ -69,10 +69,26 @@ Start with small development checks, including retrieval and citation checks, in
 First phase:
 Index: PDFs → load pages → chunk with source/page metadata → embed and index
 Query: question + index → retrieve relevant chunks → LLM summary with citations
+Final phase:
+Original document
+→ extract text, tables and metadata
+→ clean and normalise content
+→ divide content into chunks
+→ generate an embedding for each chunk
+→ store chunks, embeddings and metadata in an index
 
 Later controlled drafting:
 Version comparison and candidate documents → human scope approval
     → retrieve governing context → evidence-linked draft → human review
+Final phase:
+User question
+→ generate query embedding
+→ search vector and metadata indexes
+→ retrieve relevant chunks
+→ optionally rerank the chunks
+→ assemble context
+→ send question and context to LLM
+→ generate an answer with source references
 ```
 
 The prototype uses local Chroma storage and its local embedding model, with
