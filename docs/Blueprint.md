@@ -108,6 +108,23 @@ and drafting.
 | Evaluation | Check retrieval and generated outputs | `src/evaluations/` |
 | User interface | Start with a simple CLI; later provide a chat interface | To be designed |
 
+PDF and DOCX reading	Use an existing library
+OCR	Use an existing OCR component or service
+Basic text splitting	Start with a framework splitter
+Clause-aware regulatory chunking	Likely customise later
+Embedding generation	Use an existing model or API
+Vector storage and search	Use an existing vector database
+Retrieval plumbing	Start with framework functions
+Retrieval strategy	Own and evaluate it
+Document/version metadata	Design and own it
+Citations and evidence	Design and validate them
+Access control	Enforce in your application
+Answer structure	Design for your use case
+Evaluation dataset	Build and own it
+Regulatory workflow	Build and own it
+
+
+
 ## 5. Initial functional requirements
 
 - **Ingestion:** Process PDFs in the configured directory, including nested folders; fail clearly if the directory or documents are missing.
