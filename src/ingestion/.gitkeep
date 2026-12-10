@@ -1,0 +1,29 @@
+Parsing
+Yes, you should generally use an existing Python library instead of writing your own PDF or DOCX parser.
+
+Common types of libraries include:
+
+PDF text extraction libraries
+DOCX-reading libraries
+OCR libraries for scanned documents
+Table-extraction libraries
+Your own parser.py acts as a wrapper around those libraries:
+
+python
+
+
+def parse_document(path: str) -> Document:
+    # Select the appropriate library based on file type.
+    # Convert the library's output to your own Document format.
+    ...
+The parser should ideally retain:
+
+File name
+Document ID and version
+Page number
+Heading or section
+Paragraph text
+Table location
+Extraction warnings
+Basic text extraction may be straightforward. Scanned PDFs, multi-column layouts, footnotes and tables are usually more difficult.
+
