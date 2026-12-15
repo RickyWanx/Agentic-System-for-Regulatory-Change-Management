@@ -30,12 +30,10 @@ def main():
 
     args = parser.parse_args()
     if args.command == "index":
-        count, empty_pages = build_index(args.documents, args.index)
+        count, warnings = build_index(args.documents, args.index)
         print(f"Indexed {count} chunks in {args.index}.")
-        if empty_pages:
-            print("Warning: no text extracted from these pages; check for scans or blank pages:")
-            for page in empty_pages:
-                print(f"  {page}")
+        for warning in warnings:
+            print(f"Warning: {warning}")
         return
 
     if args.command == "ask" and not args.send_to_openai:
@@ -43,7 +41,13 @@ def main():
     evidence = retrieve(args.index, args.question, args.limit)
     print("\nRetrieved evidence:")
     for number, item in enumerate(evidence, start=1):
-        print(f"\n[{number}] {item['source']}, page {item['page']}\n{item['text']}")
+        pages = str(item["page"])
+        if item.get("end_page", item["page"]) != item["page"]:
+            pages += f"-{item['end_page']}"
+        section = f", inferred section {item['section']}" if item.get("section") else ", section unknown"
+        version = item.get("document_version")
+        version_label = f", version {version} (unverified PDF metadata)" if version else ", version unknown"
+        print(f"\n[{number}] {item['source']}, PDF page(s) {pages}{section}{version_label}\n{item['text']}")
     if args.command == "ask":
         answer = summarise(args.question, evidence)
         print(f"\nAnswer:\n{answer}")

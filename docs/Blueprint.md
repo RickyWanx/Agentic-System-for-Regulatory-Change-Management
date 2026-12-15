@@ -32,17 +32,31 @@ Design and prototype a human-in-the-loop retrieval-augmented workflow that compa
 
 ### Current state
 
-An initial CLI prototype supports PDF indexing, local retrieval, and optional
-OpenAI-backed cited answers. Evaluation against a real regulatory corpus and
-the later components below remain planned work.
+An initial CLI prototype contains PDF indexing, local retrieval, and optional
+OpenAI-backed cited answers. It infers simple numbered headings, splits long
+sections into 200-token windows with 30-token overlap, and records source,
+page ranges and available unverified PDF metadata. It falls back to page-based
+chunks where a section cannot be inferred. It has not been evaluated against a
+real regulatory corpus; the agentic workflow below is not implemented.
 
-### First: simple end-to-end RAG
+### First: ingestion and indexing foundation
 
-Build a small working path through ingestion, chunking, embeddings, retrieval, and LLM summarisation. Preserve source and page information and check that citations support the generated answer. Use a small, permitted PDF corpus and a simple command-line interface.
+The CLI reads a small, permitted PDF corpus from a folder such as `data/`,
+infers simple numbered headings, and indexes chunks with available provenance.
+It reports fallback chunks, empty pages and unknown versions; PDF title and
+explicit document-version metadata are unverified. It uses a pretrained local
+embedding model and persistent vector store. Section detection is heuristic,
+not guaranteed; review extraction and document versions against the source.
+PDFs are an initial input, not a permanent format restriction. See the README
+for supported headings, commands and limitations.
 
-### Next: controlled drafting
+Chroma is a vector store and can use a pretrained embedding function; OpenAI offers hosted embedding models. Local pretrained models may require a download but need not send document contents to an external API. Compare quality, privacy, compute and actual costs; training an embedding model is not required.
 
-Improve retrieval and governing-context selection as needed for reliable drafting. Identify candidate internal documents, but require a reviewer to confirm, exclude, or supplement the scope before drafting. Generate evidence-linked options for human review, not automatic policy amendments.
+### Next: bounded agentic workflow
+
+When a user asks a question, a proposed language-model workflow chooses among defined tools, including retrieval when appropriate, then prepares a task-suitable output such as an analysis or draft text; a Word document is one possible later output. Prompts give instructions, while executable tools carry out defined actions. Tool choices, inputs and outputs must be bounded and auditable; missing evidence must be surfaced. This is not implemented.
+
+Improve governing-context selection as needed. Identify candidate internal documents, but require a reviewer to confirm, exclude, or supplement the scope before drafting. Generate evidence-linked options for human review, not automatic policy amendments or compliance decisions.
 
 ### Later: specialized multi-stage workflow
 
@@ -66,9 +80,12 @@ Start with small development checks, including retrieval and citation checks, in
 ## 3. Core architecture
 
 ```text
-First phase:
-Index: PDFs → load pages → chunk with source/page metadata → embed and index
-Query: question + index → retrieve relevant chunks → LLM summary with citations
+First phase (implemented prototype, awaiting real-corpus evaluation):
+PDFs in data/ → parse → section-aware chunks + available metadata
+→ pretrained embedding model → vector store
+Proposed second phase:
+Question → bounded LLM tool selection → retrieval if appropriate
+→ analysis or draft output → human review
 Final phase:
 Original document
 → extract text, tables and metadata
@@ -91,18 +108,18 @@ User question
 → generate an answer with source references
 ```
 
-The prototype uses local Chroma storage and its local embedding model, with
-OpenAI for optional answer generation. Structured chunking, hybrid retrieval,
-and context expansion are later improvements to support more precise analysis
-and drafting.
+The current prototype uses local Chroma storage and a local pretrained MiniLM
+embedding function, with OpenAI for optional answer generation. Its section
+detection is heuristic; model-directed tool selection is not implemented.
+Hybrid retrieval and context expansion are possible later improvements.
 
 ## 4. Component outline
 
 | Component | Responsibility | Initial implementation |
 |---|---|---|
 | Document source | Hold the PDFs selected for the prototype | `data/` |
-| Ingestion | Load PDF pages and preserve source/page metadata | `src/ingestion/` |
-| Retrieval | Chunk, embed, index, and retrieve source evidence | `src/retrieval/` |
+| Ingestion | Load PDF pages and prepare section-aware chunks with provenance | `src/ingestion/` |
+| Retrieval | Embed, index, and retrieve source evidence | `src/retrieval/` |
 | Focused AI tasks | Summarise evidence; later perform specialized analysis and drafting | `src/agents/` |
 | Workflow | Connect components and enforce future human-review gates | `src/workflows/` |
 | Evaluation | Check retrieval and generated outputs | `src/evaluations/` |
@@ -111,7 +128,7 @@ and drafting.
 PDF and DOCX reading	Use an existing library
 OCR	Use an existing OCR component or service
 Basic text splitting	Start with a framework splitter
-Clause-aware regulatory chunking	Likely customise later
+Clause-aware regulatory chunking	Simple heading heuristic; validate and improve later
 Embedding generation	Use an existing model or API
 Vector storage and search	Use an existing vector database
 Retrieval plumbing	Start with framework functions
@@ -142,11 +159,10 @@ Provision-aware hierarchical chunks and parent-section expansion are planned bef
 
 ## 6. Suggested implementation roadmap
 
-1. **Simple RAG:** Select a small, permitted corpus and build the end-to-end PDF-to-cited-summary flow. Check ingestion, retrieval, and citations with a few examples.
-2. **Controlled drafting:** Add source/version handling, deterministic comparison, structured governing context, and a reviewer scope gate. Generate evidence-linked draft options only for approved documents and require human review.
-3. **Specialized agents:** Add focused comparison, assessment, drafting, and evidence-checking stages as their roles become useful. Implement their runtime behavior separately from development-assistant skills.
-4. **Systematic evaluation:** Expand test cases and assess retrieval and outputs; consider holding out a later HKMA version for comparison. Add LLMOps only when needed.
-5. **Interface and deployment:** Build a chat-style interface and plan deployment after the backend workflow works.
+1. **Ingestion foundation:** Use the implemented PDF parsing, heuristic section chunking and local indexing; check extraction and retrieval on permitted sources and improve where needed.
+2. **Agentic workflow:** Add bounded model-directed tool selection and conditional retrieval, with evidence-linked analysis or drafts and a human scope/approval gate.
+3. **Systematic evaluation:** Expand reviewed test cases and assess retrieval, citations, agentic outputs and failure modes.
+4. **Extensions:** Consider version comparison, focused additional stages, a chat interface and deployment only when justified and feasible.
 
 ## 7. Risks and design principles
 

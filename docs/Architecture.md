@@ -27,11 +27,22 @@ src/
 |---|---|---|
 | `data/` | Hold the source data selected for the RAG prototype. | Secrets and confidential or restricted documents that are not approved for storage or use. |
 | `docs/` | Explain the project, its architecture, and design decisions. | Application code and generated evaluation data. |
-| `src/ingestion/` | Read source documents and turn them into text records with source and page details. | Search, answer generation, or policy conclusions. |
-| `src/retrieval/` | Split and index text, find relevant passages, and return them with provenance. | Document loading and final regulatory decisions. |
+| `src/ingestion/` | Read PDF text, infer section boundaries and prepare chunks with source and page details. | Search, answer generation, or policy conclusions. |
+| `src/retrieval/` | Embed and index chunks, find relevant passages, and return them with provenance. | Document loading and final regulatory decisions. |
 | `src/agents/` | Perform a focused AI task using explicit inputs and outputs. | Workflow-wide control or unreviewed consequential decisions. |
 | `src/workflows/` | Connect component steps, pass their results along, and enforce required human review. | Low-level PDF parsing, embedding, or vector database operations. |
 | `src/evaluations/` | Hold small evaluation cases and tools for checking retrieval and generated outputs. | Production query behavior or confidential source documents. |
+
+The first milestone connects ingestion of approved text-based PDFs to heuristic
+section-aware chunks, source/page provenance, available unverified PDF metadata,
+local pretrained embeddings and a persistent vector store. Inferred sections and
+missing information are flagged; detection and extraction require review and
+have not been evaluated on a regulatory corpus. The second milestone proposes
+bounded model-directed tool selection, optional retrieval and reviewable analysis
+or drafting. Prompts guide model behavior;
+executable tools perform actions. Human scope approval before drafting and human
+review remain required. These are responsibilities and proposals, not evidence
+that agentic orchestration is implemented.
 
 The root `README.md` is the short entry point. `docs/Blueprint.md` is the changeable project plan and progress record. The Draw.io file communicates the high-level concept; it does not prescribe the Python module design.
 

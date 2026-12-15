@@ -1,3 +1,4 @@
+"""
 Indexing
 Indexing normally includes:
 
@@ -27,4 +28,5 @@ def index_chunks(chunks: list[Chunk]) -> None:
             metadata=chunk.metadata
         )
 You do not normally implement the embedding mathematics or vector-database engine yourself.
+"""
 
