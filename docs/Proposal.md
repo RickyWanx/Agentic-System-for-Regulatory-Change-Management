@@ -51,9 +51,7 @@ Hours are proposed learning estimates **per team member**, covering relevant res
 
 At the 27 December internal check-in, each owner will report progress and flag integration gaps ahead of the 31 December milestone.
 
-## 7. Project records
-
-The repository holds implementation, report drafts and technical decisions. The separate ChatGPT project supports academic research, discussion of approaches and second review. Record agreed decisions in the repository so they carry forward across tasks.
+## 7. References
 
 - [System architecture](Architecture.md)
 - [LangGraph decision record](decisions/0001-langgraph-orchestration.md)

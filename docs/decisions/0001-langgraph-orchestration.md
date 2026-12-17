@@ -22,7 +22,3 @@ The graph should carry source references, approved scope and draft versions betw
 - Capture source references, review decisions and draft versions for later evaluation.
 
 The embedding model, model/API provider, checkpoint storage and production UI are open decisions. Record each selection here in a separate Markdown decision record once the team has the relevant evidence.
-
-## Basis for this record
-
-The choice and HCI emphasis come from Ricky’s post-call summary. The reasoning above is an implementation rationale for review. Reconcile it with the separate ChatGPT discussion when that discussion is available.
