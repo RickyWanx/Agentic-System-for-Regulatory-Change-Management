@@ -1,50 +1,43 @@
-# Repository Architecture
+# System architecture
 
-This document describes where project material belongs.
+See the [proposal](Proposal.md) for product scope, milestones, evaluation and team responsibilities. See the [technical decision records](decisions/) for design rationale.
 
-## Repository layout
+## Current prototype
 
-```text
-README.md                   # Project overview
-AGENTS.md                   # Coding instructions for development assistants
-data/                       # RAG source data
-docs/
-  Architecture.md           # Folder responsibilities
-  Blueprint.md              # Scope, decisions, roadmap, and progress
-  Blueprint.drawio          # High-level visualised workflow
-  20261130 Initial Proposal.MD
-src/
-  ingestion/                # Read source documents and preserve provenance
-  retrieval/                # Index, search, and return source evidence
-  agents/                   # Focused AI tasks
-  workflows/                # Coordinate steps and human-review gates
-  evaluations/              # Check system quality against examples
+The [CLI](../README.md) extracts text from approved PDFs, infers numbered sections and falls back to page-based chunks when needed. It records sources and page ranges. PDF title and version metadata are unverified when present, and missing versions are flagged. Chroma stores the index and uses the local pretrained MiniLM embedding model. OpenAI is optional for cited answers. Extraction and retrieval still need evaluation on a regulatory corpus.
+
+## Proposed drafting workflow
+
+```mermaid
+flowchart TD
+    A["Approved PDFs → text, sections and source metadata"] --> B["Embed and index"]
+    C["Policy intent"] --> D["Retrieve candidate documents"]
+    B --> D
+    D --> E["Reviewer confirms document scope"]
+    E --> F["Identify affected sections and supporting evidence"]
+    F --> G["Reviewer confirms section scope"]
+    G --> H["Prepare evidence-linked draft"]
+    H --> I["Reviewer inspects and edits proposed changes"]
+    I -->|Request revision| H
+    I -->|Approve| J["Approved draft"]
 ```
 
-## Folder responsibilities
+The review interface should show the supporting passages and let reviewers correct scope. The workflow should record approvals and require renewed review when the approved scope changes. LangGraph is the working choice for the proof of concept. See the [decision record](decisions/0001-langgraph-orchestration.md).
 
-| Location | Responsibility | Keep out |
-|---|---|---|
-| `data/` | Hold the source data selected for the RAG prototype. | Secrets and confidential or restricted documents that are not approved for storage or use. |
-| `docs/` | Explain the project, its architecture, and design decisions. | Application code and generated evaluation data. |
-| `src/ingestion/` | Read PDF text, infer section boundaries and prepare chunks with source and page details. | Search, answer generation, or policy conclusions. |
-| `src/retrieval/` | Embed and index chunks, find relevant passages, and return them with provenance. | Document loading and final regulatory decisions. |
-| `src/agents/` | Perform a focused AI task using explicit inputs and outputs. | Workflow-wide control or unreviewed consequential decisions. |
-| `src/workflows/` | Connect component steps, pass their results along, and enforce required human review. | Low-level PDF parsing, embedding, or vector database operations. |
-| `src/evaluations/` | Hold small evaluation cases and tools for checking retrieval and generated outputs. | Production query behavior or confidential source documents. |
+## Code layout
 
-The first milestone connects ingestion of approved text-based PDFs to heuristic
-section-aware chunks, source/page provenance, available unverified PDF metadata,
-local pretrained embeddings and a persistent vector store. Inferred sections and
-missing information are flagged; detection and extraction require review and
-have not been evaluated on a regulatory corpus. The second milestone proposes
-bounded model-directed tool selection, optional retrieval and reviewable analysis
-or drafting. Prompts guide model behavior;
-executable tools perform actions. Human scope approval before drafting and human
-review remain required. These are responsibilities and proposals, not evidence
-that agentic orchestration is implemented.
+| Path | Responsibility |
+| --- | --- |
+| `data/` | Approved source documents for the prototype. |
+| `src/ingestion/` | Extract text and keep source and page provenance. |
+| `src/retrieval/` | Embed, index and retrieve source evidence. |
+| `src/agents/` | Run focused AI tasks with defined inputs and outputs. |
+| `src/workflows/` | Connect stages and enforce human review. |
+| `src/evaluations/` | Evaluate retrieval and generated drafts against examples. |
 
-The root `README.md` is the short entry point. `docs/Blueprint.md` is the changeable project plan and progress record. The Draw.io file communicates the high-level concept; it does not prescribe the Python module design.
+## Design constraints
 
-`AGENTS.md` and the shared Ponytail skill guide development assistants; they are not runtime instructions for the application's agents. Application agent behavior and tools must be implemented and configured separately.
-
+- Cite the passage that supports each proposed change. Surface missing evidence and verify source authority, version and effective date where they matter.
+- Treat extraction and similarity search as fallible. Scans, tables and footnotes may need additional handling. A text diff can help locate changes, while interpreting regulatory effect requires domain review.
+- Keep tool calls bounded and auditable. Keep credentials outside source control and use hosted APIs only with authorization for the source material.
+- Consider version comparison, specialized obligation or impact analysis, and richer retrieval after validating the drafting workflow.

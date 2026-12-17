@@ -101,17 +101,15 @@ Run the focused checks with:
 The default `data/` and `.index/` contents are ignored by Git; custom paths may
 not be. Avoid committing documents, indexes, or credentials.
 
-## Roadmap
+## Project documentation
 
-1. **Ingestion foundation:** The CLI indexes permitted text-based PDFs with heuristic section-aware chunks, source/page ranges, available unverified PDF metadata, local pretrained embeddings and a persistent vector store. Review limitations and evaluate on an authorized corpus.
-2. **Proposed agentic workflow:** A language model selects among bounded, auditable tools and uses retrieval when appropriate, then helps prepare an analysis or draft. Prompts guide a model; executable tools carry out actions. A human must approve document scope before drafting and review outputs.
-3. Perform basic extraction, retrieval and citation checks from the start; expand evaluation and consider further capabilities, such as version comparison, interface and deployment, when justified.
-
-Pretrained embeddings can run locally or through an authorized hosted API. Chroma is a vector store that can use a pretrained embedding function; it is not itself an embedding model. Cost, quality and data-handling choices need evaluation. The agentic workflow remains proposed, not implemented.
+- [Proposal and milestones](docs/Proposal.md)
+- [System architecture](docs/Architecture.md)
+- [Technical decisions](docs/decisions/)
+- [Meeting agendas and minutes](docs/meetings/)
 
 ## Repository
 
-- [docs/](docs/) — project documentation, including the [blueprint](docs/Blueprint.md) and [architecture](docs/Architecture.md).
 - [src/](src/) — planned ingestion, retrieval, agent, workflow, and evaluation modules.
 - [data/](data/) — source data for the RAG prototype.
 - [AGENTS.md](AGENTS.md) — coding instructions for development assistants.
