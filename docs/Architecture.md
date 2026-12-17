@@ -12,7 +12,7 @@ docs/
   Architecture.md           # Folder responsibilities
   Blueprint.md              # Scope, decisions, roadmap, and progress
   Blueprint.drawio          # High-level visualised workflow
-  meetings/                # Numbered meeting minutes and follow-up actions
+  meetings/                # Dated folders (YYYY-MM-DD) with agenda.pdf and minutes.pdf
   20261130 Initial Proposal.MD
 src/
   ingestion/                # Read source documents and preserve provenance
