@@ -49,4 +49,12 @@ Hours are proposed learning estimates **per team member**, covering relevant res
 - **Jasmine** develops agent drafting skills that reflect regulator and compliance-officer expectations and make drafts easier for reviewers to assess and revise.
 - **Ricky** leads repository agent workflows, LangGraph orchestration and workflow integration.
 
-See the [original proposal](../20261130%20Initial%20Proposal.MD) and the [LangGraph decision record](../decisions/0001-langgraph-orchestration.md) for background.
+At the 27 December internal check-in, each owner will report progress and flag integration gaps ahead of the 31 December milestone.
+
+## 7. Project records
+
+The repository holds implementation, report drafts and technical decisions. The separate ChatGPT project supports academic research, discussion of approaches and second review. Record agreed decisions in the repository so they carry forward across tasks.
+
+- [System architecture](Architecture.md)
+- [LangGraph decision record](decisions/0001-langgraph-orchestration.md)
+- [Supervisor consultation minutes](meetings/2026-12-17/minutes.pdf)
