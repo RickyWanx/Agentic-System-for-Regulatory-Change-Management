@@ -37,6 +37,8 @@ def build_index(documents: Path, index_path: Path):
     texts, metadata, ids = [], [], []
     for chunk, provenance in section_chunks(pages, tokenizer, CHUNK_TOKENS, OVERLAP_TOKENS):
         provenance.update(document_metadata[provenance["source"]])
+        # Chroma rejects None metadata values; store only non-null fields.
+        provenance = {key: value for key, value in provenance.items() if value is not None}
         ids.append(str(len(ids)))
         texts.append(chunk)
         metadata.append(provenance)
@@ -69,8 +71,13 @@ def build_index(documents: Path, index_path: Path):
             warnings.append(f"Section headings in {source} are heuristic; verify them against the PDF.")
         if any(item["section_status"] == "fallback" for item in source_chunks):
             warnings.append(f"Some text in {source} has no detected section; page-based fallback was used.")
-        if document_metadata[source]["version_status"] == "unknown":
+        version_status = document_metadata[source]["version_status"]
+        if version_status == "unknown":
             warnings.append(f"Document version is unknown for {source}.")
+        elif version_status == "filename_inferred":
+            warnings.append(f"Document version for {source} is inferred from the filename; verify it.")
+        elif version_status == "banner_extracted":
+            warnings.append(f"Document version for {source} is read from the page banner; verify it.")
         else:
             warnings.append(f"Document version in {source} comes from unverified PDF metadata.")
     return len(texts), warnings
@@ -106,7 +113,7 @@ def validate_index(index_path: Path):
         raise ValueError("The index is incomplete. Build a new index in another directory.")
 
 
-def retrieve(index_path: Path, question: str, limit: int):
+def retrieve(index_path: Path, question: str, limit: int, *, source=None, version=None, min_score=None):
     if not index_path.is_dir():
         raise ValueError(f"Index not found: {index_path}. Run the index command first.")
     if not question.strip():
@@ -124,10 +131,48 @@ def retrieve(index_path: Path, question: str, limit: int):
     collection = client.get_collection(name=COLLECTION, embedding_function=model)
     if not collection.metadata or not collection.metadata.get("complete"):
         raise ValueError("The index is incomplete. Build a new index in another directory.")
+
+    where = _metadata_filter(source, version)
+    # Over-fetch so a min_score cutoff can still return up to ``limit`` results.
+    fetch = min(limit * 4, collection.count()) if min_score is not None else min(limit, collection.count())
+    fetch = max(fetch, 1)
     result = collection.query(
-        query_texts=[question], n_results=min(limit, collection.count())
+        query_texts=[question], n_results=fetch, where=where or None
     )
-    return [
-        {"text": text, **meta}
-        for text, meta in zip(result["documents"][0], result["metadatas"][0])
-    ]
+    documents = result["documents"][0]
+    metadatas = result["metadatas"][0]
+    distances = result.get("distances", [[None] * len(documents)])[0]
+    evidence = []
+    for text, meta, distance in zip(documents, metadatas, distances):
+        score = _to_score(distance)
+        if min_score is not None and score is not None and score < min_score:
+            continue
+        evidence.append({"text": text, "score": score, **meta})
+        if len(evidence) >= limit:
+            break
+    return evidence
+
+
+def _metadata_filter(source, version):
+    conditions = []
+    if source is not None:
+        conditions.append({"source": source})
+    if version is not None:
+        conditions.append({"document_version": version})
+    if len(conditions) == 1:
+        return conditions[0]
+    if len(conditions) > 1:
+        return {"$and": conditions}
+    return None
+
+
+def _to_score(distance):
+    """Normalise Chroma's cosine distance into a 0-1 similarity score.
+
+    Chroma returns cosine *distance* (0 = identical, 2 = opposite). Convert to a
+    similarity score (1 = identical, 0 = unrelated). None if unavailable.
+    """
+    if distance is None:
+        return None
+    return max(0.0, 1.0 - distance / 2.0)
+

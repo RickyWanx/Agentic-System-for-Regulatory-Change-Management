@@ -63,6 +63,36 @@ class LocalEmbedding(EmbeddingFunction):
         return {}
 
 
+def to_pages(line_pages):
+    """Convert old-style (source, page, text) tuples into the layout-aware
+    (source, page, text, spans) contract the chunker now expects.
+
+    Each input line becomes one span. Lines that match the heading regex are
+    marked bold and size 14 so font-based detection applies; everything else is
+    body size 12. This keeps the existing regex-focused tests meaningful while
+    exercising the new contract.
+    """
+    from src.ingestion.chunker import heading as detect_heading
+
+    out = []
+    for source, page, text in line_pages:
+        spans = []
+        y = 100
+        for line in text.splitlines(keepends=True):
+            stripped = line.strip()
+            is_heading = stripped and detect_heading(stripped) is not None
+            spans.append({
+                "text": line,
+                "size": 14.0 if is_heading else 12.0,
+                "bold": is_heading,
+                "bbox": (10, y, 100, y + 12),
+                "line_y": y,
+            })
+            y += 15
+        out.append((source, page, text, spans))
+    return out
+
+
 class RagTests(unittest.TestCase):
     def test_pdf_pages_and_missing_text_are_identified(self):
         with tempfile.TemporaryDirectory() as temp:
@@ -70,15 +100,19 @@ class RagTests(unittest.TestCase):
             (directory / "nested").mkdir()
             make_pdf(directory / "nested" / "rules.pdf", ["Report incidents promptly.", ""])
             pages, empty, metadata = read_pages(directory)
-            self.assertEqual(pages, [("nested/rules.pdf", 1, "Report incidents promptly.")])
+            # Each page is now (source, page, text, spans); check the core fields.
+            self.assertEqual(len(pages), 1)
+            self.assertEqual((pages[0][0], pages[0][1], pages[0][2]),
+                             ("nested/rules.pdf", 1, "Report incidents promptly."))
+            self.assertTrue(pages[0][3])  # layout spans present
             self.assertEqual(empty, ["nested/rules.pdf, page 2"])
             self.assertEqual(metadata["nested/rules.pdf"]["version_status"], "unknown")
 
     def test_sections_span_pages_and_split_long_sections_with_overlap(self):
-        pages = [
+        pages = to_pages([
             ("rules.pdf", 1, "1. Introduction\n" + " ".join(f"word{i}" for i in range(210))),
             ("rules.pdf", 2, "Continuation of introduction.\n2. Reporting\nReport incidents."),
-        ]
+        ])
         parts = list(section_chunks(pages, Tokenizer(), 200, 30))
         self.assertEqual(len(parts), 3)
         self.assertEqual(parts[0][0].split()[-30:], parts[1][0].split()[:30])
@@ -89,12 +123,12 @@ class RagTests(unittest.TestCase):
         self.assertNotIn("2. Reporting", parts[1][0])
 
     def test_ambiguous_text_and_missing_pages_fall_back_without_fabricated_sections(self):
-        pages = [
+        pages = to_pages([
             ("first.pdf", 1, "Preface without a heading."),
             ("first.pdf", 2, "1. Introduction\nFirst page."),
             ("first.pdf", 4, "1.1.1 A numbered clause, not a heading.\nRemaining text."),
             ("second.pdf", 1, "No numbered headings here."),
-        ]
+        ])
         parts = list(section_chunks(pages, Tokenizer(), 200, 30))
         self.assertEqual([meta["section_status"] for _, meta in parts],
                          ["fallback", "inferred", "fallback", "fallback"])
@@ -104,7 +138,7 @@ class RagTests(unittest.TestCase):
         self.assertEqual(parts[3][1]["source"], "second.pdf")
 
     def test_table_of_contents_leaders_do_not_create_sections(self):
-        pages = [("toc.pdf", 1, "1. Introduction ........ 5\nText without a heading.")]
+        pages = to_pages([("toc.pdf", 1, "1. Introduction ........ 5\nText without a heading.")])
         parts = list(section_chunks(pages, Tokenizer(), 200, 30))
         self.assertEqual(parts[0][1]["section_status"], "fallback")
 
@@ -124,8 +158,8 @@ class RagTests(unittest.TestCase):
                 self.assertEqual(heading(line), expected)
 
     def test_numbered_prose_does_not_create_new_section(self):
-        pages = [("rules.pdf", 1, "1. Introduction\n1.1 The institution must retain records\n"
-                  "1.1.1 Retention Period.\nRetain records.")]
+        pages = to_pages([("rules.pdf", 1, "1. Introduction\n1.1 The institution must retain records\n"
+                  "1.1.1 Retention Period.\nRetain records.")])
         parts = list(section_chunks(pages, Tokenizer(), 200, 30))
         self.assertEqual([meta["section"] for _, meta in parts],
                          ["1. Introduction", "1.1.1 Retention Period."])
