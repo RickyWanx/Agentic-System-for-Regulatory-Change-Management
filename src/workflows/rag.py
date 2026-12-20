@@ -37,6 +37,7 @@ def main():
     )
 
     args = parser.parse_args()
+
     if args.command == "index":
         count, warnings = build_index(args.documents, args.index)
         print(f"Indexed {count} chunks in {args.index}.")

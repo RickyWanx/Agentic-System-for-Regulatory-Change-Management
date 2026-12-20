@@ -1,31 +1,114 @@
-from contextlib import closing
-from pathlib import Path
-import sqlite3
+"""Embed, index and retrieve source evidence with a local Qdrant vector store.
 
-import chromadb
-from chromadb.config import Settings
-from chromadb.utils.embedding_functions import ONNXMiniLM_L6_V2
-from tokenizers import Tokenizer
+The embedding model is ``mxbai-embed-large-v1`` via sentence-transformers (torch)
+— free, local, 1024-dim, 512-token context. Document contents and queries never
+leave this machine. Qdrant runs in **local persisted mode**
+(``QdrantClient(path=...)``): no server, no egress. A separate marker collection
+records whether a build finished, so a half-built index cannot be queried.
+
+``build_index`` and ``retrieve`` are the public surface consumed by the CLI
+(``src.workflows.rag``) and the summariser (``src.agents.summarise``).
+"""
+from pathlib import Path
+import uuid
+
+from qdrant_client import QdrantClient
+from qdrant_client.http import models as qmodels
+from sentence_transformers import SentenceTransformer
 
 from src.ingestion.chunker import section_chunks
 from src.ingestion.pdf import read_pages
 
 COLLECTION = "regulatory_documents"
+# Stores only the build-complete marker. A tiny separate collection avoids
+# mixing scalar metadata with the completion flag and survives a partial build.
+MARKER_COLLECTION = "index_status"
 CHUNK_TOKENS = 200
 OVERLAP_TOKENS = 30
-CHROMA_TABLES = {
-    "migrations", "tenants", "databases", "collections", "collection_metadata",
-    "segments", "embeddings", "embedding_metadata", "embeddings_queue", "max_seq_id",
-}
+# mxbai-embed-large-v1 maximum sequence length (was 256 for MiniLM). Kept as a
+# named constant so the query-length gate is explicit.
+MAX_QUERY_TOKENS = 512
+# mxbai-embed-large-v1 is trained with this prefix on queries (not documents).
+# Applying it to the question only — never to indexed passages — measurably
+# improves retrieval quality. See the model card.
+QUERY_INSTRUCTION = "Represent this sentence for searching relevant passages: "
+EMBEDDING_MODEL = "mixedbread-ai/mxbai-embed-large-v1"
+
+
+class LocalEmbeddingFunction:
+    """Callable wrapper around the sentence-transformers model.
+
+    ``model(texts)`` returns a list of embedding vectors. mxbai needs a query
+    prefix on queries only; documents are embedded through this adapter (no
+    prefix) and queries are pre-embedded via :func:`embed_query`. The plain
+    callable contract also serves the test fakes.
+    """
+
+    def __init__(self, model):
+        self._model = model
+
+    def __call__(self, input):
+        return self._model.encode(input, convert_to_numpy=True).tolist()
 
 
 def local_model():
-    model = ONNXMiniLM_L6_V2(preferred_providers=["CPUExecutionProvider"])
-    model(["Initialize the local embedding model."])
-    tokenizer = Tokenizer.from_str(model.tokenizer.to_str())
+    """Load the shared local embedding model and its fast tokenizer.
+
+    Returns ``(model, tokenizer)`` where ``model`` is a callable
+    (``model(texts)`` → list of embedding vectors) and ``tokenizer`` is a
+    ``tokenizers.Tokenizer`` (no truncation/padding) used by the chunker for
+    offset-based tokenisation.
+
+    The first call downloads the model (~2.7 GB) and caches it locally; it
+    needs internet once. Documents and queries stay on this machine.
+    """
+    st = SentenceTransformer(EMBEDDING_MODEL)
+    # Warm the model so the first real embedding isn't paying load cost inside a
+    # timing-sensitive path, and surface any load failure early.
+    st.encode(["Initialize the local embedding model."])
+    # sentence_transformers wraps a HF fast tokenizer; expose the underlying
+    # tokenizers.Tokenizer so the chunker can read offsets. mxbai (BERT-family)
+    # ships a fast tokenizer, so this is present.
+    tokenizer = st.tokenizer.backend_tokenizer
     tokenizer.no_truncation()
     tokenizer.no_padding()
-    return model, tokenizer
+    return LocalEmbeddingFunction(st), tokenizer
+
+
+def embed_documents(model, texts):
+    """Embed indexed passages. mxbai documents take no query-instruction prefix."""
+    return model(texts)
+
+
+def embed_query(model, question):
+    """Embed a search question with mxbai's query-instruction prefix applied."""
+    return model([QUERY_INSTRUCTION + question])[0]
+
+
+def _client(index_path: Path) -> QdrantClient:
+    index_path.parent.mkdir(parents=True, exist_ok=True)
+    return QdrantClient(path=str(index_path))
+
+
+def _collection_exists(client: QdrantClient, name: str) -> bool:
+    try:
+        client.get_collection(collection_name=name)
+        return True
+    except Exception:
+        return False
+
+
+def _is_complete(client: QdrantClient) -> bool:
+    try:
+        record, _ = client.scroll(
+            collection_name=MARKER_COLLECTION,
+            limit=1,
+            with_payload=True,
+            with_vectors=False,
+        )
+    except Exception:
+        return False
+    return bool(record) and record[0].payload.get("complete") is True
 
 
 def build_index(documents: Path, index_path: Path):
@@ -34,36 +117,53 @@ def build_index(documents: Path, index_path: Path):
 
     pages, empty_pages, document_metadata = read_pages(documents)
     model, tokenizer = local_model()
-    texts, metadata, ids = [], [], []
+    texts, payloads = [], []
     for chunk, provenance in section_chunks(pages, tokenizer, CHUNK_TOKENS, OVERLAP_TOKENS):
         provenance.update(document_metadata[provenance["source"]])
-        # Chroma rejects None metadata values; store only non-null fields.
+        # Strip None metadata values so provenance is uniform.
         provenance = {key: value for key, value in provenance.items() if value is not None}
-        ids.append(str(len(ids)))
         texts.append(chunk)
-        metadata.append(provenance)
+        payloads.append({"text": chunk, **provenance})
+
     if not texts:
         raise ValueError("The PDF text did not produce any indexable chunks.")
 
     index_path.mkdir(parents=True, exist_ok=False)
-    client = chromadb.PersistentClient(
-        path=str(index_path), settings=Settings(anonymized_telemetry=False)
+    client = _client(index_path)
+    # Derive dimensionality from the model so this works for mxbai (1024) or a
+    # test fake without hard-coding.
+    dim = len(embed_documents(model, [texts[0]])[0])
+    client.create_collection(
+        collection_name=COLLECTION,
+        vectors_config=qmodels.VectorParams(size=dim, distance=qmodels.Distance.COSINE),
     )
-    collection = client.create_collection(
-        name=COLLECTION,
-        embedding_function=model,
-        metadata={"complete": False},
+    client.create_collection(
+        collection_name=MARKER_COLLECTION,
+        vectors_config=qmodels.VectorParams(size=1, distance=qmodels.Distance.COSINE),
     )
+
+    # Embed in batches, then upsert. Points are built with their real vector
+    # (qdrant-client validates and rejects null vectors), so a partial failure
+    # leaves no half-built points.
     for start in range(0, len(texts), 100):
-        collection.add(
-            ids=ids[start:start + 100],
-            documents=texts[start:start + 100],
-            metadatas=metadata[start:start + 100],
-        )
-    collection.modify(metadata={"complete": True})
+        batch_texts = texts[start:start + 100]
+        batch_payloads = payloads[start:start + 100]
+        vectors = embed_documents(model, batch_texts)
+        points = [
+            qmodels.PointStruct(id=str(uuid.uuid4()), vector=vector, payload=batch_payloads[offset])
+            for offset, vector in enumerate(vectors)
+        ]
+        client.upsert(collection_name=COLLECTION, points=points)
+
+    client.upsert(
+        collection_name=MARKER_COLLECTION,
+        points=[qmodels.PointStruct(id=str(uuid.uuid4()), vector=[0.0], payload={"complete": True})],
+    )
+    client.close()
+
     warnings = [f"No text extracted from {page}; check for scans or blank pages." for page in empty_pages]
     for source in document_metadata:
-        source_chunks = [item for item in metadata if item["source"] == source]
+        source_chunks = [item for item in payloads if item["source"] == source]
         if not source_chunks:
             warnings.append(f"No indexable text from {source}.")
             continue
@@ -80,37 +180,7 @@ def build_index(documents: Path, index_path: Path):
             warnings.append(f"Document version for {source} is read from the page banner; verify it.")
         else:
             warnings.append(f"Document version in {source} comes from unverified PDF metadata.")
-    return len(texts), warnings
-
-
-def validate_index(index_path: Path):
-    database = index_path / "chroma.sqlite3"
-    if not database.is_file():
-        raise ValueError(f"Index not found: {index_path}. Run the index command first.")
-    try:
-        with closing(sqlite3.connect(database.resolve().as_uri() + "?mode=ro", uri=True)) as connection:
-            if connection.execute("PRAGMA quick_check(1)").fetchone()[0] != "ok":
-                raise ValueError(f"Index database failed integrity check: {index_path}.")
-            tables = {
-                row[0] for row in connection.execute(
-                    "SELECT name FROM sqlite_master WHERE type = 'table'"
-                )
-            }
-            if not CHROMA_TABLES.issubset(tables):
-                raise ValueError(f"Invalid Chroma index database: {index_path}.")
-            row = connection.execute(
-                "SELECT m.bool_value FROM collections AS c "
-                "LEFT JOIN collection_metadata AS m "
-                "ON m.collection_id = c.id AND m.key = 'complete' "
-                "WHERE c.name = ?",
-                (COLLECTION,),
-            ).fetchone()
-    except sqlite3.Error as error:
-        raise ValueError(f"Cannot read index {index_path}: {error}") from error
-    if row is None:
-        raise ValueError(f"Index collection not found: {index_path}.")
-    if row[0] != 1:
-        raise ValueError("The index is incomplete. Build a new index in another directory.")
+    return len(payloads), warnings
 
 
 def retrieve(index_path: Path, question: str, limit: int, *, source=None, version=None, min_score=None):
@@ -121,58 +191,66 @@ def retrieve(index_path: Path, question: str, limit: int, *, source=None, versio
     if limit < 1:
         raise ValueError("The number of results must be at least 1.")
 
-    validate_index(index_path)
-    model, tokenizer = local_model()
-    if len(tokenizer.encode(question).ids) > 256:
-        raise ValueError("The question exceeds the local embedding model's 256-token limit.")
-    client = chromadb.PersistentClient(
-        path=str(index_path), settings=Settings(anonymized_telemetry=False)
-    )
-    collection = client.get_collection(name=COLLECTION, embedding_function=model)
-    if not collection.metadata or not collection.metadata.get("complete"):
-        raise ValueError("The index is incomplete. Build a new index in another directory.")
+    client = _client(index_path)
+    try:
+        if not _collection_exists(client, COLLECTION) or not _is_complete(client):
+            raise ValueError("The index is incomplete or missing. Build a new index in another directory.")
+        model, tokenizer = local_model()
+        if len(tokenizer.encode(question).ids) > MAX_QUERY_TOKENS:
+            raise ValueError(
+                f"The question exceeds the local embedding model's {MAX_QUERY_TOKENS}-token limit."
+            )
+        count = client.count(collection_name=COLLECTION, exact=True).count
+        # Over-fetch so a min_score cutoff can still return up to ``limit`` results.
+        fetch = min(limit * 4, count) if min_score is not None else min(limit, count)
+        fetch = max(fetch, 1)
+        query_vector = embed_query(model, question)
+        result = client.query_points(
+            collection_name=COLLECTION,
+            query=query_vector,
+            limit=fetch,
+            query_filter=_metadata_filter(source, version),
+            with_payload=True,
+            with_vectors=False,
+        ).points
+    finally:
+        client.close()
 
-    where = _metadata_filter(source, version)
-    # Over-fetch so a min_score cutoff can still return up to ``limit`` results.
-    fetch = min(limit * 4, collection.count()) if min_score is not None else min(limit, collection.count())
-    fetch = max(fetch, 1)
-    result = collection.query(
-        query_texts=[question], n_results=fetch, where=where or None
-    )
-    documents = result["documents"][0]
-    metadatas = result["metadatas"][0]
-    distances = result.get("distances", [[None] * len(documents)])[0]
     evidence = []
-    for text, meta, distance in zip(documents, metadatas, distances):
-        score = _to_score(distance)
+    for point in result:
+        payload = dict(point.payload)
+        text = payload.pop("text", "")
+        score = _to_score(point.score)
         if min_score is not None and score is not None and score < min_score:
             continue
-        evidence.append({"text": text, "score": score, **meta})
+        evidence.append({"text": text, "score": score, **payload})
         if len(evidence) >= limit:
             break
     return evidence
 
 
 def _metadata_filter(source, version):
+    """Build a Qdrant ``Filter`` from source/version scoping, or None."""
     conditions = []
     if source is not None:
-        conditions.append({"source": source})
+        conditions.append(qmodels.FieldCondition(
+            key="source", match=qmodels.MatchValue(value=source)
+        ))
     if version is not None:
-        conditions.append({"document_version": version})
-    if len(conditions) == 1:
-        return conditions[0]
-    if len(conditions) > 1:
-        return {"$and": conditions}
-    return None
-
-
-def _to_score(distance):
-    """Normalise Chroma's cosine distance into a 0-1 similarity score.
-
-    Chroma returns cosine *distance* (0 = identical, 2 = opposite). Convert to a
-    similarity score (1 = identical, 0 = unrelated). None if unavailable.
-    """
-    if distance is None:
+        conditions.append(qmodels.FieldCondition(
+            key="document_version", match=qmodels.MatchValue(value=version)
+        ))
+    if not conditions:
         return None
-    return max(0.0, 1.0 - distance / 2.0)
+    return qmodels.Filter(must=conditions)
 
+
+def _to_score(score):
+    """Normalise Qdrant's cosine score into a 0-1 similarity score.
+
+    With ``Distance.COSINE`` Qdrant returns a similarity-like score (higher is
+    closer, ~1 = identical). Clamp into [0, 1]. None if unavailable.
+    """
+    if score is None:
+        return None
+    return max(0.0, min(1.0, float(score)))
