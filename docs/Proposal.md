@@ -14,10 +14,12 @@ Standalone impact analysis remains a possible extension. Identifying affected do
 
 ## 3. Product and system scope
 
-1. **Policy input and retrieval.** Ingest a policy intent and retrieve candidate documents and passages from an approved corpus of earlier document versions. Preserve source, page and version information where available.
-2. **Document review.** Present candidate documents with supporting evidence. Let the reviewer add or remove documents and approve the scope.
-3. **Section review.** Identify affected sections in the approved documents. Let the reviewer correct and confirm the section scope before drafting.
-4. **Draft review.** Generate proposed revisions using drafting guidance for regulatory terminology and house style. Let reviewers compare the proposed text with the original, inspect evidence, request revisions and approve the draft.
+The following sequence reflects the coordinator's 20 December 2026 POC refinement. The [consultation record](meetings/2026-12-17/minutes.pdf) preserves the earlier ordering.
+
+1. **Policy direction.** Clarify the intent and preferred outcome. Let the reviewer select, combine or correct options and approve the direction before discovery.
+2. **Document review.** Retrieve candidate documents and passages from an approved corpus. Preserve source, page and version. Let the reviewer add, remove and classify documents for amendment, reference or exclusion.
+3. **Amendment planning.** Review exact affected provisions, original wording, proposed changes, evidence and reasons. Require approval before drafting.
+4. **Draft review.** Use regulatory drafting guidance. Validate scope and citations, compute the diff and present substantive findings. Allow revisions or return to earlier gates. Require renewed approval of affected decisions and explicit approval of the exact validated wording.
 5. **Interface and orchestration.** Begin with a simple review interface and an integrated proof of concept. Use LangGraph as the working choice for coordinating the review stages and resuming after human input. Develop the fuller website and reviewer experience in subsequent milestones.
 
 The December prototype should demonstrate the main path for one approved sample. Formal evaluation and a complete interface belong to later milestones.
