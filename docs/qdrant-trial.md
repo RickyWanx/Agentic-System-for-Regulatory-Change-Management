@@ -81,7 +81,7 @@ the index dir and rebuild (the build command refuses to overwrite).
   whether to index only the latest version going forward, or keep prior versions
   for change-diff retrieval. Affects what goes in `data/` and the `--version`
   filter's role.
-- **Environment auto-deploy script.** Daniel proposes a `.sh` script to automate
+- **Environment auto-deploy script.** A `.sh` script would help on automate
   venv creation + `pip install` (+ optionally the first index build). Needs
   discussion with groupmates on target OS/shell and whether to include the
   one-time model download step.
