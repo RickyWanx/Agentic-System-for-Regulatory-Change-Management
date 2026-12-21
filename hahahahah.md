@@ -88,27 +88,57 @@ Banner- and filename-derived versions are heuristic and flagged for human review
 
 ## How to run
 
+The CLI self-configures UTF-8 output, so no `PYTHONUTF8` env var is needed —
+retrieved text (curly quotes, etc.) renders correctly on a default Windows GBK
+console. (If you ever hit a `UnicodeEncodeError` from another tool, set
+`PYTHONUTF8=1`, but the `rag` CLI itself does not need it.)
+
+### 1. Setup (one-time)
+
 ```powershell
-# 1. Python 3.12 venv (torch/sentence-transformers need 3.12 wheels here).
+# Python 3.12 is required (torch/sentence-transformers need 3.12 wheels).
 py -3.12 -m venv .venv
 .\.venv\Scripts\python.exe -m pip install -r requirements.txt
-#    ^ first run downloads torch (~2 GB); first index build downloads the mxbai
+#    ^ first run downloads torch (~2 GB). First index build downloads the mxbai
 #      model (~2.7 GB). Internet needed once; cached afterwards.
-
-# 2. Place approved, text-based PDFs in data\ (gitignored; never commit).
-
-# 3. Build the index (persists in .index\ by default).
-.\.venv\Scripts\python.exe -m src.workflows.rag index
-
-# 4. Search. Use --source / --version / --min-score to scope results.
-.\.venv\Scripts\python.exe -m src.workflows.rag search "disclosure requirements" --version V2 --limit 3
 ```
 
-If a `UnicodeEncodeError` appears on Windows (GBK console), set
-`PYTHONUTF8=1` first. An index does not auto-update when ingestion code changes
-— remove the index dir and rebuild. Run tests with
-`.\.venv\Scripts\python.exe -m unittest src.evaluations.test_rag` (pytest is not
-installed).
+### 2. Add data
+
+Place approved, **text-based** (not scanned) PDFs in `data\` (gitignored; never
+commit). Nested folders are searched. `CG-5v1.pdf` / `CG-5v2.pdf` filenames help
+version inference; the page-1 banner is the primary version source.
+
+### 3. Build the index
+
+```powershell
+.\.venv\Scripts\python.exe -m src.workflows.rag index
+#    ^ persists in .index\ by default. Use --index <path> for a custom location.
+```
+
+### 4. Search (retrieval — fully local, no LLM, no API key)
+
+```powershell
+.\.venv\Scripts\python.exe -m src.workflows.rag search "disclosure requirements" --version V2 --limit 3
+#    Flags: --source <file>  --version <V1|V2>  --min-score <0-1>  --limit <n>
+```
+
+### 5. Run the tests
+
+```powershell
+.\.venv\Scripts\python.exe -m unittest src.evaluations.test_rag
+#    ^ pytest is not installed; use unittest. Expect 18/18 pass.
+```
+
+### Rebuild after code/data changes
+
+An index does **not** auto-update when ingestion code or `data/` changes —
+remove the index dir and rebuild (the build command refuses to overwrite):
+
+```powershell
+Remove-Item -Recurse -Force .index
+.\.venv\Scripts\python.exe -m src.workflows.rag index
+```
 
 ## Results
 

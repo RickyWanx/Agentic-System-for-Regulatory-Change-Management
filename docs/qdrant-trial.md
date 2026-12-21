@@ -43,25 +43,30 @@ passages).
 
 ## How to run
 
+The CLI self-configures UTF-8 output, so no `PYTHONUTF8` env var is needed —
+retrieved text renders correctly on a default Windows GBK console.
+
 ```powershell
-# 1. Python 3.12 venv (torch/sentence-transformers need 3.12 wheels here).
+# 1. Setup (one-time). Python 3.12 required.
 py -3.12 -m venv .venv
 .\.venv\Scripts\python.exe -m pip install -r requirements.txt
-#    ^ first run downloads torch (~2 GB); first index build downloads the mxbai
-#      model (~2.7 GB). Internet needed once; cached afterwards.
+#    ^ downloads torch (~2 GB); first index build downloads mxbai (~2.7 GB).
+#      Internet needed once; cached afterwards.
 
 # 2. Place approved, text-based PDFs in data\ (gitignored; never commit).
 
 # 3. Build the index (persists in .index\ by default).
 .\.venv\Scripts\python.exe -m src.workflows.rag index
 
-# 4. Search. Use --source / --version / --min-score to scope results.
+# 4. Search (fully local, no LLM, no API key).
 .\.venv\Scripts\python.exe -m src.workflows.rag search "disclosure requirements" --version V2 --limit 3
+
+# 5. Run tests (expect 18/18 pass).
+.\.venv\Scripts\python.exe -m unittest src.evaluations.test_rag
 ```
 
-If a `UnicodeEncodeError` appears on the Windows GBK console, set
-`PYTHONUTF8=1` first (`$env:PYTHONUTF8=1` in PowerShell). An index does not
-auto-update when ingestion code changes — remove the index dir and rebuild.
+An index does not auto-update when ingestion code or `data/` changes — remove
+the index dir and rebuild (the build command refuses to overwrite).
 
 ## Verification (real CG-5v1 + CG-5v2)
 

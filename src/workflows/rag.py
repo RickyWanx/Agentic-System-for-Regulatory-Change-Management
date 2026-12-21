@@ -6,6 +6,17 @@ from src.retrieval.index import build_index, retrieve
 
 
 def main():
+    # Force UTF-8 stdout/stderr so retrieved PDF text (which contains curly
+    # quotes and other non-ASCII punctuation) renders correctly on Windows
+    # consoles that default to GBK. Without this, characters like "HKMA's"
+    # show as "HKMA\xef\xbf\xbd s" and a demo looks broken. No-op on UTF-8
+    # consoles; ``errors="replace"`` keeps the CLI from crashing on any
+    # oddity instead of raising UnicodeEncodeError.
+    import sys
+    for stream in (sys.stdout, sys.stderr):
+        if hasattr(stream, "reconfigure"):
+            stream.reconfigure(encoding="utf-8", errors="replace")
+
     parser = argparse.ArgumentParser(description="Prototype regulatory PDF retrieval.")
     commands = parser.add_subparsers(dest="command", required=True)
 
